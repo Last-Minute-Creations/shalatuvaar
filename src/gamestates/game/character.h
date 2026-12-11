@@ -2,12 +2,12 @@
 #define GUARD_MELEE_GAMESTATES_GAME_CHARACTER_H
 
 #include <ace/types.h>
-#include "gamestates/game/bob.h"
+#include "gamestates/game/bob_new.h"
 #include "gamestates/game/hex.h"
 
 typedef struct _tCharacter {
 	tAxisCoord sPos;
-	tBob *pBob;
+	tBobNew sBob;
 } tCharacter;
 
 tCharacter *characterCreate(void);

@@ -1,5 +1,3 @@
-_arch/*
-*.lnk
-src/tmp/*
+.vscode
+build
 *.log
-debug/*
