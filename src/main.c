@@ -1,45 +1,30 @@
 #include "main.h"
 
-#include <ace/managers/memory.h>
-#include <ace/managers/log.h>
-#include <ace/managers/timer.h>
-#include <ace/managers/window.h>
-#include <ace/managers/blit.h>
-#include <ace/managers/copper.h>
-#include <ace/managers/game.h>
+#include <ace/generic/main.h>
+#include <ace/managers/state.h>
+#include <ace/managers/key.h>
+#include <ace/managers/mouse.h>
 
-#include "config.h"
-#include "input.h"
 #include "gamestates/game/game.h"
 
-int main(void) {
-	memCreate();
-	logOpen();
-	timerCreate();
-	
-	windowCreate();
-	blitManagerCreate(0,0);
-	copCreate();
-	
-	inputOpen();
-	
-	gameCreate(gsGameCreate, gsGameLoop, gsGameDestroy);
-	while (gameIsRunning()) {
-		timerProcess();
-		inputProcess();
-		gameProcess();
-	}
-	gameDestroy();
-	
-	inputClose();
-	
-	copDestroy();
-	blitManagerDestroy();
-	windowDestroy();
+tStateManager *s_pGsManager;
 
-	timerDestroy();
-	logClose();
-	memDestroy();
-	return EXIT_SUCCESS;
+void genericCreate(void) {
+	mouseCreate(MOUSE_PORT_1);
+	keyCreate();
 
+	s_pGsManager = stateManagerCreate();
+	statePush(s_pGsManager, &g_sGsGame);
+}
+
+void genericProcess(void) {
+	mouseProcess();
+	keyProcess();
+	stateProcess(s_pGsManager);
+}
+
+void genericDestroy(void) {
+	stateManagerDestroy(s_pGsManager);
+	keyDestroy();
+	mouseDestroy();
 }

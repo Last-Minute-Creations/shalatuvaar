@@ -1,46 +1,74 @@
 #include "gamestates/game/map.h"
-#include <stdio.h>
 #include <ace/managers/blit.h>
+#include <ace/utils/disk_file.h>
 #include "gamestates/game/game.h"
 #include "gamestates/game/hex.h"
 
 UBYTE s_pMapData[HEX_COUNT_X][HEX_COUNT_Y];
 
-void mapCreate(void) {
-	UBYTE x, y;
-	FILE *pMapFile;
-	char szBfr[MAP_LINE_BFR_SIZE];
-	
-	// Open file for reading
-	pMapFile = fopen("data/map.txt", "rb");
-		
-	// Read from file & draw
-	for(y = 0; y != HEX_COUNT_Y; ++y) {
-		fgets(szBfr, MAP_LINE_BFR_SIZE, pMapFile);
-		for(x = 0; x != HEX_COUNT_X; ++x) {
-			s_pMapData[x][y] = szBfr[x];
-			// if(szBfr[x] == '#') {
-				mapDrawHex(g_pHexGrn, x, y);
+static void mapDrawAll(void) {
+	for(UBYTE ubY = 0; ubY < HEX_COUNT_Y; ++ubY) {
+		for(UBYTE ubX = 0; ubX < HEX_COUNT_X; ++ubX) {
+			// if(s_pMapData[ubX][ubY] == '#') {
+				mapDrawHex(g_pHexGrn, ubX, ubY);
 			// }
 			// TODO: else - print inactive?
 		}
 	}
-	
-	fclose(pMapFile);
+}
+
+void mapCreate(void) {
+	logBlockBegin("mapCreate()");
+	tFile *pMapFile = diskFileOpen("data/map.txt", DISK_FILE_MODE_READ, 1);
+	UBYTE ubTile;
+	UBYTE ubX = 0, ubY = 0;
+	while(!fileIsEof(pMapFile)) {
+		fileReadBytes(pMapFile, &ubTile, sizeof(UBYTE));
+		if(ubTile == '\n') {
+			ubX = 0;
+			++ubY;
+			continue;
+		}
+
+		if(ubTile == '\r') {
+			continue;
+		}
+
+		if(ubX >= HEX_COUNT_X) {
+			logWrite("ERR: map X out of bounds");
+			continue;
+		}
+		if(ubY >= HEX_COUNT_Y) {
+			logWrite("ERR: map Y out of bounds");
+			continue;
+		}
+
+		s_pMapData[ubX][ubY] = ubTile;
+		++ubX;
+	}
+
+	fileClose(pMapFile);
+	logBlockEnd("mapCreate()");
+	mapDrawAll();
 }
 
 void mapDrawHex(tBitMap *pHex, UWORD uwX, UWORD uwY) {
 	UWORD uwBmX, uwBmY;
-	
+
 	uwBmX = uwX*HEX_ADD_X;
 	uwBmY = uwY*HEX_ADD_Y;
 	if(uwY & 1)
 		uwBmX += HEX_ADD_X >> 1;
 	blitCopyMask(
 		pHex, 0, 0,
-		g_pGameBuffer->pBuffer, uwBmX, uwBmY,
+		g_pGameBuffer->pBack, uwBmX, uwBmY,
 		HEX_HEIGHT, HEX_HEIGHT,
-		g_pHexMask->pData
+		g_pHexMask->Planes[0]
+	);
+	blitCopy( // TODO: optimize with D=A aligned blit
+		g_pGameBuffer->pBack, uwBmX, uwBmY,
+		g_pGamePristine, uwBmX, uwBmY,
+		HEX_HEIGHT, HEX_HEIGHT, MINTERM_COOKIE
 	);
 }
 
@@ -53,22 +81,21 @@ void mapDrawAxisHex(tBitMap *pHex, tAxisCoord *pAxis) {
 void mapPlaceCharacterOnHex(tCharacter *pChar) {
 	UWORD uwDstX, uwDstY;
 	tRectCoord sRect;
-	
+
 	hexAxisToRect(&pChar->sPos, &sRect);
-	
-	uwDstX = (sRect.wC*HEX_WIDTH) + (HEX_WIDTH >> 1) - (pChar->pBob->pBitmap->BytesPerRow<<2);
-	if(sRect.wR & 1)
+
+	uwDstX = (sRect.wC * HEX_WIDTH) + (HEX_WIDTH / 2) - (pChar->sBob.uwWidth / 2);
+	if(sRect.wR & 1) {
 		uwDstX += HEX_WIDTH >> 1;
-	uwDstY = (sRect.wR)*50 + (HEX_HEIGHT >> 1) - (pChar->pBob->uwHeight >> 1); 
-	bobDraw(
-		pChar->pBob, g_pGameBuffer->pBuffer,
-		uwDstX, uwDstY
-	);
+	}
+	uwDstY = (sRect.wR) * 50 + (HEX_HEIGHT / 2) - (pChar->sBob.uwHeight / 2);
+	pChar->sBob.sPos.uwX = uwDstX;
+	pChar->sBob.sPos.uwY = uwDstY;
 }
 
 void mapCheckAxisConstraints(tAxisCoord *pAxis) {
 	tRectCoord sRect;
-	
+
 	hexAxisToRect(pAxis, &sRect);
 	if(sRect.wC < 0)
 		sRect.wC = 0;
